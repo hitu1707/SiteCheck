@@ -1,0 +1,70 @@
+# SiteCheck 1.0.1 release security review
+
+Reviewed on December 29, 2026. The review covered the local workspace, the unpacked MV3 package, the extension's normal entry points, and its data lifecycle. Verification used a synthetic loopback webpage and a temporary Edge profile. No production service or user profile was tested or deployed.
+
+## Credential inventory
+
+**No application credential was identified. No secret needed moving to an environment variable.** The initial local scan read 38 project files, 25 packaged files, one local Salesforce CLI metadata file, and 15,523 dependency files, with zero read failures. It checked provider token signatures, credential assignments, JWT-shaped literals, private key material, credential-bearing URLs, and database URIs. Source review also covered comments, dependencies, configuration, logs, and environment-variable references. Generic matches in dependencies were HTTP authentication scheme text, type names, and CSS/password-field selectors.
+
+| Credential family | Location and disposition |
+|---|---|
+| Supabase anon, publishable, service-role, and secret keys | None found. No Supabase client, project, or tables. RLS has no applicable deployment target here. |
+| Stripe publishable and secret keys, Razorpay, payment webhooks | None found. No payment integration. |
+| MongoDB, PostgreSQL, Redis, other database credentials | None found. The only persistent application store is browser extension storage. |
+| OAuth credentials, JWT signing secrets, login passwords, session tokens, private keys | None found in app code or configuration. The smoke test uses synthetic form content to verify exclusion from reports. |
+| OpenAI, SendGrid, Twilio, Firebase/Google, AWS and other provider keys | None identified. No runtime provider SDKs requiring these credentials. |
+| Build and test configuration | Zero required production variables. No sensitive VITE_, REACT_APP_, or NEXT_PUBLIC_ bindings. SITECHECK_BROWSER is an optional test executable path with a fallback. |
+| Local tooling | The workspace contained a Salesforce CLI metadata catalog and an organization identifier. They are local project metadata. The ignore rules exclude this directory, and the package verifier rejects it in dist. |
+
+At the time of the 1.0.1 review, the workspace had no Git repository. Historical commits, upstream repositories, old downloads, and previously distributed packages could not be inspected. Signature matching also cannot establish the absence of arbitrary unmarked secrets. The README includes immediate rotation guidance for any previously hardcoded value. The placeholder-only environment example lists the optional test setting. Client-exposed Vite variables become part of the bundle. [Vite environment variables](https://vite.dev/guide/env-and-mode)
+
+## Personal data flow
+
+| Entry point | Processing and retention | External destination |
+|---|---|---|
+| Active tab and document URL | The panel compares live URLs to detect navigation. The content script checks the current document before scanning and highlighting. Tab ID, full URL, DOM references, and live highlight handles stay transient. Saved page and resource URLs contain only the origin. Local file paths become file:/// in reports. | No report upload. See eligible link requests below. |
+| Title, description, language, viewport, headings, image attributes, Open Graph | The scanner determines presence, counts, sequence, and validity. Reports contain rule text, counts, and structural element tags. Page titles, attribute values, names, IDs, anchor text, and free-form selectors are excluded. | None. |
+| Accessibility tree and page content | Bundled axe-core processes the live document locally. SiteCheck projects rule metadata, impacts, rule-level remediation, and element references. Raw node HTML, selectors, accessible names, form values, and per-node failure summaries are excluded from reports. Asset preloading by axe is disabled. | No accessibility service. |
+| Anchor href values | The content script parses and groups HTTP(S) destinations. User information, query-bearing URLs, and recognizable action links are excluded before retention for checking. Fragments are discarded. The worker retrieves batches from the audited document by scan ID and offset. Panel results receive origins and status categories. | Eligible destination servers receive HEAD for the destination path, the network source IP, timing, and browser-controlled request metadata. Requests omit credentials and referrers and stop at redirects. Same-origin checks run by default. Manual cross-site checking requires the checkbox for the current page. |
+| Browser performance entries | The content script observes resource timings at document start. It keeps aggregate bytes, counts, timing values, the five largest eligible resource origins and sizes, and blocking origins. The observer skips extension assets. | None. |
+| Settings, history and exports | Profile-local extension storage holds up to ten compressed reports, dates, scores, opaque report IDs, the auto-scan switch, and an erasure generation used to reject stale saves. The history-list response contains ID, origin, date, and score. Opening one entry retrieves just that report. PDF and CSV are generated from the minimized report and saved to the user's chosen download location. | None automatically. A user can share their downloaded files. |
+| Emails, phone numbers, passwords, names, addresses, birth dates, payment data | SiteCheck has no account or payment forms. These values may occur on pages the user chooses to inspect. Checks inspect structure and axe can process page content in memory. SiteCheck has no feature that reads typed credentials for storage, compares passwords, or submits forms. | None as designated fields. An ordinary link path or hostname can itself identify a person. |
+| Cookies, IP addresses, device information | SiteCheck does not set or read cookies, use page localStorage, collect a device fingerprint, or persist an IP/device profile. A site origin can include an IP literal or identifying subdomain. | Link destinations can observe the connection as described above. |
+| Libraries and developer tools | React, lucide, Tailwind, axe-core, and jsPDF run from packaged assets. No analytics, crash reporting, email, cloud AI, authentication, or payment SDK is configured. npm installation and advisory checks contact the package registry with dependency information during development. | Developer package registry operations; no scanned-page data is submitted. |
+
+**Deletion.** History → Erase SiteCheck data → Confirm erase clears reports, resets auto-scan, invalidates pending saves, cancels running link requests, and asks live content scripts to release scan references. Other open panels receive the storage change. A random erasure generation remains as concurrency metadata. The browser owns its navigation history and downloaded files. Users can delete those separately. Existing installations migrate legacy reports on worker startup or first history access. Migration retains origins, scores, counts, and timing data while discarding old free-text detail. [Chrome extension storage](https://developer.chrome.com/docs/extensions/reference/api/storage)
+
+## Findings and fixes
+
+| Priority | Previous behavior and possible impact | Implemented fix and location |
+|---|---|---|
+| High privacy impact | Full page URLs, resource URLs, titles, text, selectors, and axe failure details could carry private identifiers or tokens into retained reports and shared exports. | Minimize at collection in src/lib/privacy.ts, src/lib/checks, and src/content-script. Project archived fields and migrate pre-1.0.1 records in src/background/history.ts. PDF and CSV consume the same minimized report. |
+| High privacy impact | Automatically probing off-site links could disclose browsing activity and contact signed or action URLs. An unusually large link collection could create excessive traffic. | src/background/links.ts and src/lib/checks/links.ts enforce destination filtering. src/background/index.ts retrieves links from the current scan and accepts bounded offsets. Up to six requests run concurrently, at most 120 destinations are eligible per audit, and a live worker starts at most 120 requests per rolling minute. Additional entries receive Blocked status. |
+| Medium | Users lacked an in-app erasure flow. An audit completing after deletion could recreate a saved report. | Added confirmed profile-wide deletion in src/components/History.tsx. Serialized storage writes and generation checks reject pre-deletion saves. Private browsing is disabled in manifest.json. |
+| Medium | Every history-list request returned all detailed reports, including transient tab information. | Separate summary and selected-report messages in src/lib/messages.ts and src/background/history.ts. Archived reports omit live tab and target handles. |
+| Medium | Exception strings, SDK diagnostics, test page dumps, and the generated content loader could reveal page data or internal paths. | Allow only generic messages with a reference ID in src/lib/messages.ts. Removed test dumps and raw error printing. vite.config.ts suppresses production diagnostics, and tests/check-package.mjs removes the generated loader's raw exception sink. SiteCheck has no remote log collector. |
+| Preventive | Dotenv and local CLI metadata lacked explicit ignore rules; unexpected files in public could be copied by Vite. | Updated .gitignore and .env.example. The production build verifies package contents, exposed resources, and absence of the development runtime. Restricted extension CSP framing, objects, base URLs, and form actions in manifest.json. |
+
+## Deployment and critical-path checks
+
+| Requested check | Result |
+|---|---|
+| Environment validation and public prefixes | **Pass.** Production requires no environment configuration. Test-only path selection supplies a fallback. |
+| Debug mode, test credentials, TODOs, debug or seed endpoints | **Pass after fixes.** Test fixtures and automation flags live outside the release package. Debug output is suppressed in production. |
+| Error responses, stack traces, query text and file paths | **Pass after fixes.** Unexpected runtime-message errors return a generic string with a reference. There is no server log or diagnostic database. |
+| Security headers | **CSP hardened.** The browser serves extension documents. Script sources are local, framing and object embedding are disabled. HSTS, X-Content-Type-Options, and X-Frame-Options are HTTP server controls; SiteCheck serves no production HTTP responses. Destination websites control their own headers. |
+| CORS and privileged fetching | **Pass for extension scope.** No CORS API listener or external messaging endpoint. The worker implements restricted HEAD requests under the requested host permissions. Requests are bound to extracted links from the current audited document. [Chrome extension cross-origin requests](https://developer.chrome.com/docs/extensions/develop/concepts/network-requests) |
+| Password hashing, session cookies, JWT expiry/revocation, default admins, password reset and OTP | **Not applicable.** No identity store, password collection, session cookies, JWT parser, token issuance, or login/reset endpoint. |
+| Authorization, object IDs, user/role changes and protected routes | **Reviewed.** Only this extension's top-level packaged panel can invoke the privileged router. Ordinary webpages have no history API. Local report IDs select entries within the same browser profile. Live highlights and link batches check the current document and scan ID. |
+| Auth rate limits, signup, messaging, uploads, promos and referrals | **Not applicable** to those endpoints and features. The outbound link-check workload has its own limits and timeout. |
+| Database credentials, TLS, open database ports and raw SQL | **Not applicable.** No database driver, raw query, database port, or production application server. |
+| Payment prices, quantities, discounts, trial reuse, webhook signatures and entitlement verification | **Not applicable.** No order, payment, webhook, trial, or paid-feature path. |
+| HTML/JS injection, URL parameters and uploads | **Reviewed.** React renders text. Highlights use DOM APIs and textContent. CSV neutralizes formula prefixes. PDF uses text operations. App code provides no raw HTML renderer, SQL interpreter, upload handler, or executable upload download. |
+| Internal endpoints, dotenv, Git metadata, Swagger, health and admin panels | **Pass for the built package.** The package check restricts root files, assets, icons and web-accessible resources. No production HTTP routes exist. |
+| Third-party advisories | **Pass at review time.** npm audit returned zero known vulnerabilities for the lockfile. This is a registry result at a point in time. |
+
+## Verification and remaining exposure
+
+The production build performs a strict TypeScript check and validates the unpacked package. The Edge smoke test exercises all four audit categories, highlighting, auto-scan, history rotation, and real PDF/CSV downloads. Privacy checks cover synthetic personal text in a URL, title, anchor and password field, archive response shape, blocked query and external requests, omission of cookies/referrers, legacy history migration, confirmed erasure, and stale-save rejection.
+
+Site origins and audit dates remain browsing history. A destination server can infer a visit from a HEAD request. A path can contain personal data even without a query string, and keyword filtering cannot identify every private or state-changing URL. Cross-site hostname checks cannot establish where DNS will resolve. The per-minute counter is in worker memory and resets on worker restart. Chrome host permissions remain broad to support audits across user-selected sites. Profile owners and anyone with access to exported files can read their content. This review does not cover OS backups, prior downloads, upstream Git history, or third-party websites.
