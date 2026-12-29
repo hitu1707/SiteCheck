@@ -14,6 +14,7 @@ async function content<T>(tabId: number, message: ContentRequest) {
     throw new Error(reply?.error || 'The scanner did not respond. Reload the page and retry.')
   return reply.value
 }
+/** Tabs opened before installation may lack a listener. Probe first, then inject the packaged scanner if needed. */
 async function ensureScanner(tabId: number) {
   try {
     await content(tabId, { type: 'sitecheck:ping' })

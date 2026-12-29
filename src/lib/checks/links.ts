@@ -2,6 +2,7 @@ import { privateDestination, reportUrl } from '../privacy'
 import type { Capture } from '../../content-script/targets'
 import type { Finding, LinkGroup, LinkResult } from '../types'
 
+/** Group anchors that share an HTTP destination so one request can supply the result for every matching element. */
 export function collectLinks(capture: Capture) {
   const groups = new Map<string, LinkGroup>()
   const others: Finding[] = []

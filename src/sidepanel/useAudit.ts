@@ -107,6 +107,7 @@ export function useAudit() {
       chrome.storage.onChanged.removeListener(storage)
     }
   }, [available, refreshHistory])
+  // The epoch belongs to this panel. Navigation or erasure advances it so late replies cannot replace the current result.
   const run = useCallback(async (includeExternal = false) => {
     const target = current.current
     if (!target || scanning.current || !/^(https?|file):/.test(target.url)) return

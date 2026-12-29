@@ -18,6 +18,7 @@ function publicName(url: URL) {
     !/\.(?:localhost|local|internal|test|lan|home|invalid|arpa)$/.test(h)
   )
 }
+/** Probe an eligible destination without cookies or a referrer. An inconclusive HEAD response is reported as blocked. */
 export async function checkLink(
   raw: string,
   origin: string,

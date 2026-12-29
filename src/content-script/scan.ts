@@ -9,12 +9,14 @@ import { clearHighlight, highlight } from './highlight'
 
 let last: { id: string; url: string; targets: Targets; links: string[] } | undefined
 let revision = 0
+/** Invalidate in-flight reads so erasing history also prevents them from restoring DOM references. */
 export function forget() {
   revision++
   last = undefined
   clearHighlight()
 }
 let pending: Promise<PageScan> | undefined
+/** Share one in-flight DOM audit across overlapping requests, including the asynchronous axe run. */
 export function scan(url: string) {
   if (url !== location.href) throw new Error('The page changed. Run the audit on the current page.')
   if (!pending)
@@ -23,6 +25,7 @@ export function scan(url: string) {
     })
   return pending
 }
+/** Keep DOM targets and full link destinations in this document. The panel receives target keys and origins. */
 async function readPage(url: string): Promise<PageScan> {
   const startRevision = revision
   if (document.readyState === 'loading')

@@ -7,6 +7,7 @@ export const generationKey = 'sitecheck.eraseGeneration'
 type Entry = { id: string; gzip: string; summary?: HistoryItem }
 let queue: Promise<unknown> = Promise.resolve()
 
+/** Order history operations across panels. A failure reaches its caller while later jobs can still run. */
 function serialized<T>(work: () => Promise<T>) {
   const job = queue.then(work)
   queue = job.catch(() => undefined)
@@ -19,6 +20,7 @@ async function unpack(entry: Entry): Promise<Report> {
   ).json()
   return { ...report, tabId: -1 }
 }
+/** Omit live tab and element handles, and keep a small summary for listing history without decompression. */
 async function pack(report: Report): Promise<Entry> {
   const { id, date, score, performance } = report
   const url = reportUrl(report.url)
@@ -118,6 +120,7 @@ export function erase() {
     return true
   })
 }
+/** Compare the scan's starting generation inside the write queue so a late save cannot undo an erase. */
 export function saveReport(report: Report, started: string): Promise<string> {
   return serialized(async () => {
     if (started !== (await generation())) throw new Error('Audit predates erasure.')

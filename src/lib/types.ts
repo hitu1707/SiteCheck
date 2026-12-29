@@ -53,6 +53,7 @@ export function summarize(findings: Finding[]) {
   findings.forEach((finding) => totals[finding.severity]++)
   return totals
 }
+/** Score each finding once regardless of its element count. Warnings earn half credit and informational rows are excluded. */
 export function score(findings: Finding[]) {
   const { critical, warning, passed } = summarize(findings)
   const total = critical + warning + passed

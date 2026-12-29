@@ -47,6 +47,7 @@ export function errorText(e: unknown) {
   ].join('-')
   return 'SiteCheck could not complete this action. Reference ' + reference + '.'
 }
+/** Return true from the Chrome message listener to keep its reply channel open until the work settles. */
 export function respond<T>(work: Promise<T>, send: (response: Reply<T>) => void) {
   work.then(
     (value) => send({ ok: true, value }),
