@@ -1,0 +1,12 @@
+node_modules/
+dist/
+SiteCheck-*.zip
+.env
+.env.*
+!.env.example
+.sf/
+.sfdx/
+*.pem
+*.key
+*.p12
+*.tsbuildinfo
