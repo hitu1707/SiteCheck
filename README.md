@@ -88,12 +88,14 @@ dist/                            Load this generated folder into the browser
 
 The panel sends a typed request with `chrome.runtime.sendMessage`. The worker routes DOM requests to the top frame with `chrome.tabs.sendMessage`. For tabs opened before installation, it can inject the packaged listener with `chrome.scripting.executeScript`. The content script loads axe-core on demand and reads the live document. The panel requests batches by scan ID and offset. The worker obtains up to six actual destinations from the corresponding document. The panel merges their results, and asks the worker to save the completed report.
 
-| Category | Report contents |
-| --- | --- |
-| SEO | Missing, empty, or duplicate title and description. Missing viewport, language, image alt attributes, and Open Graph metadata. Missing or multiple H1s and skipped heading levels. Empty alt attributes are accepted for decorative images. |
-| Accessibility | axe violations grouped by critical, serious, moderate, and minor impact, plus passed rules and checks requiring manual review. |
-| Links | Unique HTTP(S) destinations, status, and every matching anchor. Fragments share the underlying URL check. Non-HTTP schemes receive an informational entry. |
-| Performance | DOMContentLoaded time, recorded request count, observed transfer size, five largest recorded images or scripts, and resources reported as render-blocking. |
+| Area | What SiteCheck checks | How it checks |
+| --- | --- | --- |
+| SEO | Page titles, meta descriptions, headings, image alt attributes, language, viewport, and Open Graph tags | Reads the page’s HTML to find missing metadata, duplicate titles or descriptions, and skipped heading levels. |
+| Accessibility | Accessible names for buttons and links, form labels, text contrast, and ARIA attributes | Runs axe-core on the current page, groups violations by impact, and flags checks that need manual review. |
+| Links | Broken links, redirects, and destinations that need verification | Sends one HTTP `HEAD` request per eligible destination. A 404 is reported as broken. A timeout is reported as blocked. |
+| Performance | DOMContentLoaded time, observed transfer size, request count, large assets, and render-blocking resources | Reads browser timing data and lists the five largest recorded images or scripts. |
+
+> **Example finding — Skipped heading level.** SiteCheck finds an H3 directly after an H1. If that heading starts a subsection of the H1, it recommends changing it to H2 and using CSS to preserve its appearance. Expand the finding to highlight the heading, then rerun the audit after editing the page.
 
 ### Link status
 
